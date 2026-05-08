@@ -1,0 +1,440 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>StockSense · AI Trend Predictor</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}"/>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.2/dist/chart.umd.min.js"></script>
+</head>
+<body>
+<div class="app">
+
+  <!-- TOP BAR -->
+  <nav class="topbar">
+    <div class="brand">
+      <div class="brand-dot"></div>
+      STOCKSENSE
+    </div>
+    <div class="topbar-right" id="live-time"></div>
+  </nav>
+
+  <!-- SEARCH HERO -->
+  <div class="hero">
+    <div class="hero-label">AI-powered trend prediction</div>
+    <div class="search-bar">
+      <input id="tickerInput" type="text"
+             placeholder="BEL · COALINDIA · AAPL · TSLA"
+             maxlength="20" autocomplete="off" spellcheck="false"/>
+      <button class="btn-go" id="goBtn" onclick="runPrediction()">ANALYSE</button>
+    </div>
+    <div class="chips">
+      <span class="chip" onclick="setTicker('BEL')">BEL</span>
+      <span class="chip" onclick="setTicker('COALINDIA')">COALINDIA</span>
+      <span class="chip" onclick="setTicker('AXISBANK')">AXISBANK</span>
+      <span class="chip" onclick="setTicker('RELIANCE')">RELIANCE</span>
+      <span class="chip" onclick="setTicker('TCS')">TCS</span>
+      <span class="chip" onclick="setTicker('INFY')">INFY</span>
+      <span class="chip" onclick="setTicker('AAPL')">AAPL</span>
+      <span class="chip" onclick="setTicker('TSLA')">TSLA</span>
+    </div>
+  </div>
+
+  <!-- MAIN -->
+  <div class="main">
+
+    <div id="error-box"></div>
+
+    <!-- LOADER -->
+    <div id="loader">
+      <div class="loader-ring"></div>
+      <p>FETCHING MARKET DATA &amp; RUNNING MODELS…</p>
+    </div>
+
+    <!-- RESULTS -->
+    <div id="results">
+
+      <!-- Company header -->
+      <div class="co-header fade-up">
+        <div class="co-left">
+          <div class="co-name" id="co-name">—</div>
+          <div class="co-meta">
+            <span class="badge" id="co-ticker-badge">—</span>
+            <span class="badge" id="co-sector">—</span>
+            <span class="badge" id="co-mcap">—</span>
+            <a class="co-link" id="co-link" href="#" target="_blank" rel="noopener">
+              ↗ View on Exchange
+            </a>
+          </div>
+        </div>
+        <div class="co-price">
+          <div class="price-num" id="price-num">—</div>
+          <div class="price-sub" id="price-sub">Current Price</div>
+        </div>
+      </div>
+
+      <!-- Verdict banner -->
+      <div class="verdict fade-up d1" id="verdict">
+        <div class="verdict-left">
+          <div class="verdict-eyebrow">AI RECOMMENDATION</div>
+          <div class="verdict-text" id="verdict-text">—</div>
+        </div>
+        <div class="verdict-right" id="verdict-icon">—</div>
+      </div>
+
+      <!-- Overbought warning -->
+      <div class="ob-warn" id="ob-warn">
+        ⚠️ <span><strong>Overbought Zone</strong> — Price is within 5% of its 52-week high. Consider waiting for a better entry.</span>
+      </div>
+
+      <!-- KPI tiles -->
+      <div class="kpi-row fade-up d2">
+        <div class="kpi" id="kpi-trend">
+          <div class="kpi-label">Trend</div>
+          <div class="kpi-val" id="kv-trend">—</div>
+          <div class="kpi-sub" id="ks-trend">Next-day prediction</div>
+        </div>
+        <div class="kpi neutral">
+          <div class="kpi-label">Confidence</div>
+          <div class="kpi-val" id="kv-conf">—</div>
+          <div class="kpi-sub">Model certainty</div>
+        </div>
+        <div class="kpi" id="kpi-vol">
+          <div class="kpi-label">Volatility</div>
+          <div class="kpi-val" id="kv-vol">—</div>
+          <div class="kpi-sub" id="ks-vol">—</div>
+        </div>
+        <div class="kpi neutral">
+          <div class="kpi-label">Market Cap</div>
+          <div class="kpi-val" style="font-size:22px" id="kv-mc">—</div>
+          <div class="kpi-sub" id="ks-sector">—</div>
+        </div>
+      </div>
+
+      <!-- Gauge row: RSI + Confidence bar -->
+      <div class="gauge-row fade-up d3">
+
+        <!-- RSI -->
+        <div class="gauge-card">
+          <div class="gauge-title">RSI — Relative Strength Index</div>
+          <div class="rsi-wrap">
+            <div class="rsi-num" id="rsi-num">—</div>
+            <div class="rsi-zone">
+              <div class="gauge-bar-bg">
+                <div class="gauge-bar-fill" id="rsi-bar" style="width:0%"></div>
+              </div>
+              <div class="gauge-labels">
+                <span>Oversold</span>
+                <span style="color:var(--caution)">Neutral</span>
+                <span>Overbought</span>
+              </div>
+              <div class="rsi-zone-label" id="rsi-label" style="margin-top:10px; font-family:var(--mono); font-size:11px; color:var(--dim)">—</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- MA crossover -->
+        <div class="gauge-card">
+          <div class="gauge-title">Moving Averages</div>
+          <div style="display:flex; flex-direction:column; gap:14px; margin-top:4px">
+            <div>
+              <div style="display:flex; justify-content:space-between; margin-bottom:6px">
+                <span style="font-family:var(--mono); font-size:10px; color:var(--dim)">MA 10-DAY</span>
+                <span style="font-family:var(--mono); font-size:12px; color:var(--bright)" id="ma10-val">—</span>
+              </div>
+              <div class="gauge-bar-bg"><div class="gauge-bar-fill" id="ma10-bar" style="width:0%; background:var(--blue)"></div></div>
+            </div>
+            <div>
+              <div style="display:flex; justify-content:space-between; margin-bottom:6px">
+                <span style="font-family:var(--mono); font-size:10px; color:var(--dim)">MA 20-DAY</span>
+                <span style="font-family:var(--mono); font-size:12px; color:var(--bright)" id="ma20-val">—</span>
+              </div>
+              <div class="gauge-bar-bg"><div class="gauge-bar-fill" id="ma20-bar" style="width:0%; background:var(--caution)"></div></div>
+            </div>
+            <div id="ma-signal" style="font-family:var(--mono); font-size:11px; color:var(--dim); margin-top:4px">—</div>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- 52-week range -->
+      <div class="range-card fade-up d3">
+        <div class="range-title">52-Week Price Range</div>
+        <div class="range-track">
+          <div class="range-fill" id="range-fill" style="width:0%"></div>
+          <div class="range-marker" id="range-marker" style="left:0%"></div>
+        </div>
+        <div class="range-labels">
+          <span>52W Low</span>
+          <span id="range-pct-label" style="color:var(--bright)">—</span>
+          <span>52W High</span>
+        </div>
+      </div>
+
+      <!-- Price chart -->
+      <div class="chart-card fade-up d4">
+        <div class="chart-header">
+          <div class="chart-title">60-Day Price Chart</div>
+          <div class="legend">
+            <div class="legend-item">
+              <div class="legend-dot" style="background:var(--up)"></div> Price
+            </div>
+            <div class="legend-item">
+              <div class="legend-dot" style="background:var(--blue)"></div> MA10
+            </div>
+            <div class="legend-item">
+              <div class="legend-dot" style="background:var(--caution)"></div> MA20
+            </div>
+          </div>
+        </div>
+        <canvas id="priceChart" height="140"></canvas>
+      </div>
+
+      <!-- External links -->
+      <div class="links-row fade-up d4">
+        <a class="ext-link" id="link-exchange" href="#" target="_blank" rel="noopener">
+          📊 View on Exchange
+        </a>
+        <a class="ext-link" id="link-yahoo" href="#" target="_blank" rel="noopener">
+          📈 Yahoo Finance
+        </a>
+        <a class="ext-link" id="link-tv" href="#" target="_blank" rel="noopener">
+          📉 TradingView Chart
+        </a>
+      </div>
+
+    </div><!-- /results -->
+  </div><!-- /main -->
+</div><!-- /app -->
+
+<script>
+let chartInst = null;
+
+// Live clock
+(function clock(){
+  const el = document.getElementById('live-time');
+  function tick(){
+    el.textContent = new Date().toLocaleTimeString('en-IN', {hour:'2-digit',minute:'2-digit',second:'2-digit'});
+  }
+  tick(); setInterval(tick, 1000);
+})();
+
+function setTicker(sym){
+  document.getElementById('tickerInput').value = sym;
+  document.getElementById('tickerInput').focus();
+}
+
+document.getElementById('tickerInput').addEventListener('keydown', e => {
+  if(e.key === 'Enter') runPrediction();
+});
+
+async function runPrediction(){
+  const ticker = document.getElementById('tickerInput').value.trim();
+  if(!ticker){ showError('Please enter a stock ticker.'); return; }
+  hideError(); hideResults(); showLoader(true);
+  document.getElementById('goBtn').disabled = true;
+  try {
+    const fd = new FormData();
+    fd.append('ticker', ticker);
+    const res = await fetch('/predict', { method:'POST', body:fd });
+    const d   = await res.json();
+    if(!res.ok || d.error){ showError(d.error || 'Prediction failed.'); return; }
+    render(d);
+  } catch(e){
+    showError('Network error: ' + e.message);
+  } finally {
+    showLoader(false);
+    document.getElementById('goBtn').disabled = false;
+  }
+}
+
+function render(d){
+  // Company
+  document.getElementById('co-name').textContent        = d.company_name;
+  document.getElementById('co-ticker-badge').textContent = d.ticker;
+  document.getElementById('co-sector').textContent      = d.sector;
+  document.getElementById('co-mcap').textContent        = d.market_cap;
+  const coLink = document.getElementById('co-link');
+  coLink.href  = d.exchange_link;
+
+  // Price
+  document.getElementById('price-num').textContent = '₹' + d.current_price.toLocaleString('en-IN');
+
+  // Verdict
+  const v = document.getElementById('verdict');
+  v.className = 'verdict fade-up d1 ' + d.rec_class;
+  document.getElementById('verdict-text').textContent = d.recommendation;
+  document.getElementById('verdict-icon').textContent =
+    d.rec_class === 'safe' ? '✅' : d.rec_class === 'danger' ? '🚫' : '⚠️';
+
+  // Overbought
+  if(d.near_high) document.getElementById('ob-warn').classList.add('show');
+  else            document.getElementById('ob-warn').classList.remove('show');
+
+  // KPIs
+  const trendEl = document.getElementById('kv-trend');
+  trendEl.textContent = d.trend;
+  trendEl.className   = 'kpi-val ' + (d.trend === 'Uptrend' ? 'up' : 'down');
+  document.getElementById('kpi-trend').className = 'kpi ' + (d.trend === 'Uptrend' ? 'up' : 'down');
+
+  document.getElementById('kv-conf').textContent = d.confidence + '%';
+
+  const volEl = document.getElementById('kv-vol');
+  volEl.textContent = d.volatility;
+  volEl.className   = 'kpi-val ' + (d.volatility==='Low'?'up': d.volatility==='High'?'down':'warn');
+  document.getElementById('kpi-vol').className  = 'kpi ' + (d.volatility==='Low'?'up': d.volatility==='High'?'down':'warn');
+  document.getElementById('ks-vol').textContent = d.volatility_pct + '% daily σ';
+
+  document.getElementById('kv-mc').textContent  = d.market_cap;
+  document.getElementById('ks-sector').textContent = d.sector;
+
+  // RSI gauge
+  const rsi = d.rsi;
+  document.getElementById('rsi-num').textContent = rsi;
+  const rsiBar  = document.getElementById('rsi-bar');
+  rsiBar.style.width = rsi + '%';
+  rsiBar.style.background =
+    rsi < 30 ? 'var(--down)' : rsi > 70 ? 'var(--up)' : 'var(--caution)';
+  document.getElementById('rsi-label').textContent =
+    rsi < 30 ? '🔴 Oversold — Possible bounce' :
+    rsi > 70 ? '🟢 Overbought — Possible reversal' :
+               '🟡 Neutral zone';
+
+  // MA bars (relative to current price ±5%)
+  const p = d.current_price;
+  const ma10pct = Math.max(20, Math.min(95, 50 + (d.ma10 - p)/p * 500));
+  const ma20pct = Math.max(20, Math.min(95, 50 + (d.ma20 - p)/p * 500));
+  document.getElementById('ma10-val').textContent = '₹' + d.ma10.toLocaleString('en-IN');
+  document.getElementById('ma20-val').textContent = '₹' + d.ma20.toLocaleString('en-IN');
+  setTimeout(() => {
+    document.getElementById('ma10-bar').style.width = ma10pct + '%';
+    document.getElementById('ma20-bar').style.width = ma20pct + '%';
+  }, 300);
+
+  const maSignal = d.ma10 > d.ma20
+    ? '📈 MA10 above MA20 — Bullish crossover'
+    : '📉 MA10 below MA20 — Bearish crossover';
+  document.getElementById('ma-signal').textContent = maSignal;
+
+  // 52-week range slider
+  const pctInRange = Math.max(2, Math.min(98, d.pct_from_low / (d.pct_from_low - d.pct_from_high) * 100));
+  setTimeout(() => {
+    document.getElementById('range-fill').style.width    = pctInRange + '%';
+    document.getElementById('range-marker').style.left   = pctInRange + '%';
+  }, 400);
+  document.getElementById('range-pct-label').textContent =
+    `${d.pct_from_high}% from 52W High`;
+
+  // External links
+  const sym = d.ticker.split('.')[0];
+  document.getElementById('link-exchange').href = d.exchange_link;
+  document.getElementById('link-yahoo').href    = `https://finance.yahoo.com/quote/${d.ticker}`;
+  document.getElementById('link-tv').href       = `https://www.tradingview.com/symbols/${d.ticker.replace('.','')}/`;
+
+  // Chart
+  renderChart(d.chart_data, d.ticker);
+
+  document.getElementById('results').style.display = 'block';
+  document.getElementById('results').scrollIntoView({ behavior:'smooth', block:'start' });
+}
+
+function renderChart(data, ticker){
+  const labels = data.map(r => r.date.slice(5));
+  const prices = data.map(r => r.close);
+  const ma10   = data.map(r => r.ma10);
+  const ma20   = data.map(r => r.ma20);
+
+  const ctx = document.getElementById('priceChart').getContext('2d');
+  if(chartInst) chartInst.destroy();
+
+  chartInst = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels,
+      datasets: [
+        {
+          label: 'Price',
+          data: prices,
+          borderColor: '#00e676',
+          backgroundColor: 'rgba(0,230,118,0.05)',
+          borderWidth: 2,
+          pointRadius: 0,
+          fill: true,
+          tension: 0.3,
+          order: 1,
+        },
+        {
+          label: 'MA10',
+          data: ma10,
+          borderColor: '#2979ff',
+          borderWidth: 1.5,
+          borderDash: [4,3],
+          pointRadius: 0,
+          fill: false,
+          tension: 0.3,
+          order: 2,
+        },
+        {
+          label: 'MA20',
+          data: ma20,
+          borderColor: '#ffab00',
+          borderWidth: 1.5,
+          borderDash: [4,3],
+          pointRadius: 0,
+          fill: false,
+          tension: 0.3,
+          order: 3,
+        }
+      ]
+    },
+    options: {
+      responsive: true,
+      interaction: { mode:'index', intersect:false },
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          backgroundColor: '#111820',
+          borderColor: 'rgba(255,255,255,0.08)',
+          borderWidth: 1,
+          titleColor: '#b0bec5',
+          bodyColor: '#eceff1',
+          titleFont: { family:"'JetBrains Mono', monospace", size:10 },
+          bodyFont:  { family:"'JetBrains Mono', monospace", size:12 },
+          callbacks: {
+            label: ctx => ` ${ctx.dataset.label}: ₹${ctx.parsed.y.toFixed(2)}`
+          }
+        }
+      },
+      scales: {
+        x: {
+          ticks: {
+            color:'#546e7a',
+            font:{ family:"'JetBrains Mono',monospace", size:9 },
+            maxTicksLimit: 8
+          },
+          grid: { color:'rgba(255,255,255,0.04)' }
+        },
+        y: {
+          ticks: {
+            color:'#546e7a',
+            font:{ family:"'JetBrains Mono',monospace", size:9 },
+            callback: v => '₹' + v.toFixed(0)
+          },
+          grid: { color:'rgba(255,255,255,0.04)' }
+        }
+      }
+    }
+  });
+}
+
+function showLoader(s){ document.getElementById('loader').style.display = s ? 'block' : 'none'; }
+function hideResults(){ document.getElementById('results').style.display = 'none'; }
+function showError(m){
+  const e = document.getElementById('error-box');
+  e.textContent = '⚠ ' + m;
+  e.style.display = 'block';
+}
+function hideError(){ document.getElementById('error-box').style.display = 'none'; }
+</script>
+</body>
+</html>
